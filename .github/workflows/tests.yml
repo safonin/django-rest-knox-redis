@@ -50,6 +50,18 @@ jobs:
           - python-version: "3.14"
             django-version: "6.0"
             drf-constraint: ">=3.17,<3.18"
+          - python-version: "3.12"
+            django-version: "6.1"
+            drf-constraint: ">=3.18,<3.19"
+            knox-constraint: ">=6,<7"
+          - python-version: "3.13"
+            django-version: "6.1"
+            drf-constraint: ">=3.18,<3.19"
+            knox-constraint: ">=6,<7"
+          - python-version: "3.14"
+            django-version: "6.1"
+            drf-constraint: ">=3.18,<3.19"
+            knox-constraint: ">=6,<7"
 
     services:
       redis:
@@ -92,6 +104,8 @@ jobs:
           EXPECTED_PYTHON: ${{ matrix.python-version }}
           EXPECTED_DJANGO: ${{ matrix.django-version }}
           DRF_CONSTRAINT: ${{ matrix.drf-constraint }}
+          KNOX_CONSTRAINT: ${{ matrix.knox-constraint || '>=5.1,<6' }}
+          DJANGO_REDIS_CONSTRAINT: ${{ matrix.django-redis-constraint || '>=7,<8' }}
         run: |
           .venv/bin/python - <<'PY'
           import os
@@ -99,7 +113,7 @@ jobs:
           from importlib.metadata import version
 
           import django
-          from packaging.version import Version
+          from packaging.specifiers import SpecifierSet
 
           expected_python = tuple(
               int(part) for part in os.environ["EXPECTED_PYTHON"].split(".")
@@ -119,15 +133,12 @@ jobs:
 
           assert sys.version_info[:2] == expected_python
           assert django.VERSION[:2] == expected_django
-          installed_drf = Version(installed["djangorestframework"])
-          if os.environ["DRF_CONSTRAINT"] == "==3.16.1":
-              assert installed_drf == Version("3.16.1")
-              assert Version(installed["django-rest-knox"]) == Version("5.0.4")
-              assert Version(installed["django-redis"]) == Version("6.0.0")
-          else:
-              assert Version("3.17") <= installed_drf < Version("3.18")
-              assert Version("5.1") <= Version(installed["django-rest-knox"]) < Version("6")
-              assert Version("7") <= Version(installed["django-redis"]) < Version("8")
+          for package, constraint in (
+              ("djangorestframework", "DRF_CONSTRAINT"),
+              ("django-rest-knox", "KNOX_CONSTRAINT"),
+              ("django-redis", "DJANGO_REDIS_CONSTRAINT"),
+          ):
+              assert installed[package] in SpecifierSet(os.environ[constraint])
           PY
 
       - name: Run tests with coverage
@@ -166,6 +177,12 @@ jobs:
           - python-version: "3.14"
             django-version: "6.0"
             dmr-constraint: ">=0.12"
+          - python-version: "3.14"
+            django-version: "6.1"
+            dmr-constraint: ">=0.16"
+          - python-version: "3.12"
+            django-version: "6.1"
+            dmr-constraint: "==0.16.0"
 
     services:
       redis:
@@ -212,7 +229,7 @@ jobs:
 
           import django
           import dmr
-          from packaging.version import Version
+          from packaging.specifiers import SpecifierSet
 
           expected_python = tuple(
               int(part) for part in os.environ["EXPECTED_PYTHON"].split(".")
@@ -234,13 +251,7 @@ jobs:
 
           assert sys.version_info[:2] == expected_python
           assert django.VERSION[:2] == expected_django
-          assert Version("3.17") <= Version(installed["djangorestframework"]) < Version("3.18")
-          assert Version("5.1") <= Version(installed["django-rest-knox"]) < Version("6")
-          assert Version("7") <= Version(installed["django-redis"]) < Version("8")
-          if os.environ["DMR_CONSTRAINT"] == "==0.12.0":
-              assert Version(installed["django-modern-rest"]) == Version("0.12.0")
-          else:
-              assert Version(installed["django-modern-rest"]) >= Version("0.12")
+          assert installed["django-modern-rest"] in SpecifierSet(os.environ["DMR_CONSTRAINT"])
           PY
 
       - name: Run DMR tests
@@ -276,75 +287,4 @@ jobs:
         run: .venv/bin/python -m django check
 
   build:
-    name: Build package
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-        with:
-          version: "0.12.5"
-
-      - name: Install locked build dependencies
-        run: uv sync --locked --all-extras --python 3.12
-
-      - name: Build package from locked environment
-        run: uv build --no-build-isolation --out-dir dist
-
-      - name: Check package metadata
-        run: .venv/bin/python -m twine check dist/*
-
-      - name: Inspect package artifacts
-        run: |
-          .venv/bin/python - <<'PY'
-          from email.parser import Parser
-          from pathlib import Path
-          import tarfile
-          import zipfile
-
-          dist = Path("dist")
-          wheel = next(dist.glob("django_rest_knox_redis-0.2.0-*.whl"))
-          sdist = next(dist.glob("django_rest_knox_redis-0.2.0.tar.gz"))
-
-          with zipfile.ZipFile(wheel) as archive:
-              names = set(archive.namelist())
-              metadata_name = next(
-                  name for name in names if name.endswith(".dist-info/METADATA")
-              )
-              metadata = Parser().parsestr(
-                  archive.read(metadata_name).decode("utf-8")
-              )
-              assert "knox_redis/dmr.py" in names
-              assert "knox_redis/py.typed" in names
-
-          assert metadata["Metadata-Version"] == "2.4"
-          assert metadata["Version"] == "0.2.0"
-          assert "dmr" in metadata.get_all("Provides-Extra", [])
-          assert any(
-              requirement.startswith("django-modern-rest>=0.12")
-              and "extra ==" in requirement
-              and "dmr" in requirement
-              for requirement in metadata.get_all("Requires-Dist", [])
-          )
-
-          with tarfile.open(sdist, "r:gz") as archive:
-              names = set(archive.getnames())
-              for required in (
-                  "knox_redis/dmr.py",
-                  "knox_redis/py.typed",
-                  "README.md",
-                  "CHANGELOG.md",
-                  "LICENSE",
-                  "pyproject.toml",
-              ):
-                  assert any(name.endswith(f"/{required}") for name in names)
-          PY
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-          retention-days: 5
+    uses: ./.github/workflows/release-build.yml

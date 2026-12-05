@@ -55,9 +55,7 @@ class _BaseKnoxSyncAuth(SyncAuth):
         self.required = required
         self.security_scheme_name = security_scheme_name
 
-    @property
-    @override
-    def security_schemes(self) -> dict[str, SecurityScheme | Reference]:
+    def _security_schemes(self) -> dict[str, SecurityScheme | Reference]:
         """Describe Knox's non-Bearer Authorization header for OpenAPI."""
         return {
             self.security_scheme_name: SecurityScheme(
@@ -68,8 +66,31 @@ class _BaseKnoxSyncAuth(SyncAuth):
             )
         }
 
+    # DMR 0.16 replaced the properties with endpoint-aware methods. Type-check
+    # against the current contract, while keeping the legacy hooks at runtime.
+    if TYPE_CHECKING or hasattr(SyncAuth, "security_requirements"):
+
+        def security_schemes(
+            self,
+            metadata: EndpointMetadata,
+            controller_cls: type[Controller[BaseSerializer]],
+        ) -> dict[str, SecurityScheme | Reference]:
+            return self._security_schemes()
+
+        def security_requirements(
+            self,
+            metadata: EndpointMetadata,
+            controller_cls: type[Controller[BaseSerializer]],
+        ) -> list[SecurityRequirement]:
+            return [self.security_requirement]
+
+    else:
+
+        @property
+        def security_schemes(self) -> dict[str, SecurityScheme | Reference]:
+            return self._security_schemes()
+
     @property
-    @override
     def security_requirement(self) -> SecurityRequirement:
         """Require this scheme without changing DMR alternative ordering."""
         return {self.security_scheme_name: []}

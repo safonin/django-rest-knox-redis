@@ -7,7 +7,8 @@ from typing import TypedDict
 from django.contrib.auth.models import AnonymousUser
 from dmr import Controller
 from dmr.endpoint import Endpoint
-from dmr.openapi.objects import SecurityScheme
+from dmr.metadata import EndpointMetadata
+from dmr.openapi.objects import SecurityRequirement, SecurityScheme
 from dmr.plugins.msgspec import MsgspecSerializer
 from dmr.routing import Router, path
 from dmr.security import SyncAuth, request_auth
@@ -36,22 +37,49 @@ def _auth_state(controller: Controller[MsgspecSerializer]) -> AuthState:
     }
 
 
-class AnonymousSyncAuth(SyncAuth):
-    """Terminal anonymous alternative for optional-auth test coverage."""
+class _TestSyncAuth(SyncAuth):
+    """Describe the fixture auth providers on both DMR OpenAPI contracts."""
 
     __slots__ = ()
 
-    @property
-    def security_schemes(self) -> dict[str, SecurityScheme]:
+    def _security_schemes(self) -> dict[str, SecurityScheme]:
         return {}
 
+    if hasattr(SyncAuth, "security_requirements"):
+
+        def security_schemes(
+            self,
+            metadata: EndpointMetadata,
+            controller_cls: type[Controller[MsgspecSerializer]],
+        ) -> dict[str, SecurityScheme]:
+            return self._security_schemes()
+
+        def security_requirements(
+            self,
+            metadata: EndpointMetadata,
+            controller_cls: type[Controller[MsgspecSerializer]],
+        ) -> list[SecurityRequirement]:
+            return [self.security_requirement]
+
+    else:
+
+        @property
+        def security_schemes(self) -> dict[str, SecurityScheme]:
+            return self._security_schemes()
+
     @property
-    def security_requirement(self) -> dict[str, list[str]]:
+    def security_requirement(self) -> SecurityRequirement:
         return {}
 
     @property
     def www_authenticate_challenge(self) -> str | None:
         return None
+
+
+class AnonymousSyncAuth(_TestSyncAuth):
+    """Terminal anonymous alternative for optional-auth test coverage."""
+
+    __slots__ = ()
 
     def __call__(
         self,
@@ -72,13 +100,12 @@ class AnonymousSyncAuth(SyncAuth):
         return self
 
 
-class EarlierSyncAuth(SyncAuth):
+class EarlierSyncAuth(_TestSyncAuth):
     """Successful earlier alternative used to verify short-circuit ordering."""
 
     __slots__ = ()
 
-    @property
-    def security_schemes(self) -> dict[str, SecurityScheme]:
+    def _security_schemes(self) -> dict[str, SecurityScheme]:
         return {
             "earlier_auth": SecurityScheme(
                 type="apiKey",
@@ -88,12 +115,8 @@ class EarlierSyncAuth(SyncAuth):
         }
 
     @property
-    def security_requirement(self) -> dict[str, list[str]]:
+    def security_requirement(self) -> SecurityRequirement:
         return {"earlier_auth": []}
-
-    @property
-    def www_authenticate_challenge(self) -> str | None:
-        return None
 
     def __call__(
         self,
@@ -137,6 +160,9 @@ class OptionalController(Controller[MsgspecSerializer]):
     """Try Knox, then explicitly accept an anonymous request."""
 
     auth = (KnoxRedisSyncAuth(), AnonymousSyncAuth())
+    if hasattr(SyncAuth, "security_requirements"):
+        # DMR 0.16+ filters empty requirements supplied by auth providers.
+        security = [{}]
 
     def get(self) -> AuthState:
         return _auth_state(self)

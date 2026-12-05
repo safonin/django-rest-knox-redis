@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/django-rest-knox-redis.svg)](https://pypi.org/project/django-rest-knox-redis/)
 [![Python](https://img.shields.io/pypi/pyversions/django-rest-knox-redis.svg)](https://pypi.org/project/django-rest-knox-redis/)
-[![Django](https://img.shields.io/badge/Django-5.2%20%7C%206.0-0C4B33.svg)](https://www.djangoproject.com/)
+[![Django](https://img.shields.io/badge/Django-5.2%20%7C%206.0%20%7C%206.1-0C4B33.svg)](https://www.djangoproject.com/)
 [![Tests](https://github.com/safonin/django-rest-knox-redis/actions/workflows/tests.yml/badge.svg)](https://github.com/safonin/django-rest-knox-redis/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -72,14 +72,17 @@ The base package supports:
 | Python | Django |
 | --- | --- |
 | 3.10–3.14 | 5.2 |
-| 3.12–3.14 | 6.0 |
+| 3.12–3.14 | 6.0, 6.1 |
 
-Runtime bounds are DRF 3.16.1–3.17, django-rest-knox 5.0.4–5.1, and
-django-redis 6–7. The CI matrix installs each supported Python/Django
-combination into a fresh environment, includes an explicit lower-bound job for
-DRF 3.16.1, Knox 5.0.4, and django-redis 6.0.0, and asserts the resolved
-versions. The optional DMR extra requires Python 3.11 or newer through
-django-modern-rest.
+Runtime bounds are DRF 3.16.1–3.18, django-rest-knox 5.0.4–6.0, and
+django-redis 6–7. Django 6.1 requires DRF 3.18 because earlier DRF releases
+import a helper removed by Django. Upgrade an older DRF pin when moving to
+Django 6.1. CI tests Django 6.1 with DRF 3.18, Knox 6, and django-redis 7.
+It also tests Django 6.0 with DRF 3.16.1, Knox 5.0.4, and django-redis 6.0.0.
+Knox 6 requires Python 3.11 or newer. The optional
+DMR extra also requires Python 3.11 or newer through django-modern-rest.
+CI checks the DMR 0.12 floor on Django 5.2 and 6.0 and the current DMR release
+on Django 6.1.
 
 ## Installation
 
@@ -236,6 +239,10 @@ class OptionalController(Controller[MsgspecSerializer]):
     auth = (KnoxRedisSyncAuth(), MyAnonymousOrOtherSyncAuth())
 ```
 
+On DMR 0.16 and later, add `security = [{}]` to the controller when it
+explicitly allows anonymous requests. This documents the anonymous OpenAPI
+alternative. Runtime access is still decided by the authentication chain.
+
 OpenAPI describes Knox as `type: apiKey`, `name: Authorization`, `in: header`;
 it is not represented as a Bearer scheme.
 
@@ -273,7 +280,7 @@ uv run --locked --all-extras ruff check .
 uv run --locked --all-extras ruff format --check .
 uv run --locked --all-extras mypy knox_redis
 DJANGO_SETTINGS_MODULE=tests.settings uv run --locked --all-extras django-admin check
-uv build --no-build-isolation
+uv build --no-build-isolation --no-create-gitignore
 uv run --locked --all-extras twine check dist/*
 ```
 

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+### Added
+
+- Support for Django 6.1 on Python 3.12–3.14. Django 6.1 requires DRF 3.18
+  and is tested with Knox 6. The existing Django 5.2/6.0 support remains.
+
+### Fixed
+
+- Generate Knox OpenAPI schemes and requirements on DMR 0.16 and 0.17
+  while retaining compatibility with DMR 0.12–0.15.
+
 ## [0.2.0] - 2026-09-14
 
 ### Added
@@ -88,7 +100,8 @@ All notable changes to this project are documented here. The format follows
 - Initial Redis caching layer, Knox authentication class, login/logout views,
   ORM invalidation signal, and test suite.
 
-[Unreleased]: https://github.com/safonin/django-rest-knox-redis/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/safonin/django-rest-knox-redis/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/safonin/django-rest-knox-redis/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/safonin/django-rest-knox-redis/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/safonin/django-rest-knox-redis/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/safonin/django-rest-knox-redis/compare/v0.1.1...v0.1.2
